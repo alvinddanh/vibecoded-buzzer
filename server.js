@@ -74,7 +74,8 @@ io.on('connection', (socket) => {
                 id: socket.id,
                 role: 'player',
                 connected: true,
-                disconnectedAt: null
+                disconnectedAt: null,
+                isIndividuallyLocked: Boolean(prev.isIndividuallyLocked)
             };
         } else {
             gameState.participants.push({
@@ -83,7 +84,8 @@ io.on('connection', (socket) => {
                 role: 'player',
                 joinedAt: now,
                 connected: true,
-                disconnectedAt: null
+                disconnectedAt: null,
+                isIndividuallyLocked: false
             });
         }
 
@@ -139,6 +141,14 @@ io.on('connection', (socket) => {
                     gameState.endTime = null;
                 }
                 break;
+            case 'toggle_individual_lock': {
+                const targetName = String(data.name || '').trim();
+                const participant = gameState.participants.find(p => p.name === targetName);
+                if (participant) {
+                    participant.isIndividuallyLocked = Boolean(data.isLocked);
+                }
+                break;
+            }
             case 'clear_queue':
                 gameState.queue = [];
                 break;
@@ -184,14 +194,20 @@ io.on('connection', (socket) => {
     socket.on('buzz', (playerData) => {
         if (gameState.isLocked) return;
 
-        const alreadyBuzzed = gameState.queue.find(p => p.name === playerData.name);
+        const cleanName = String(playerData?.name || '').trim();
+        const participant = gameState.participants.find(p => p.name === cleanName);
+
+        // Chặn nếu thí sinh đang bị khóa chuông riêng
+        if (participant && participant.isIndividuallyLocked) return;
+
+        const alreadyBuzzed = gameState.queue.find(p => p.name === cleanName);
         if (!alreadyBuzzed) {
             let timeTaken = "0.00";
             if (gameState.unlockedAt) {
                 timeTaken = ((Date.now() - gameState.unlockedAt) / 1000).toFixed(2);
             }
             gameState.queue.push({
-                name: playerData.name,
+                name: cleanName,
                 answer: playerData.answer || '',
                 time: timeTaken
             });
