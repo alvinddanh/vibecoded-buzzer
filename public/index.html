@@ -235,11 +235,6 @@
             <button id="buzz-btn" onclick="sendBuzz()" class="w-64 h-64 rounded-full bg-gray-400 text-white text-4xl font-black shadow-[0_10px_0_rgb(107,114,128)] active:shadow-[0_0px_0_rgb(107,114,128)] active:translate-y-[10px] transition-all cursor-not-allowed" disabled>
                 KHÓA
             </button>
-            
-            <div class="mt-8 w-full max-w-md">
-                <h4 class="font-bold text-gray-600 mb-2 border-b pb-1">Trạng thái gửi:</h4>
-                <ul id="player-queue" class="text-sm space-y-1"></ul>
-            </div>
 
             <!-- DANH SÁCH THÍ SINH ĐANG THAM GIA (NGƯỜI CHƠI) -->
             <div class="mt-8 w-full max-w-md">
@@ -674,7 +669,8 @@
         });
 
         socket.on('state_update', (state) => {
-            const newQueueLength = Array.isArray(state.queue) ? state.queue.length : 0;
+            const queueList = Array.isArray(state.queue) ? state.queue : [];
+            const newQueueLength = typeof state.queueCount === 'number' ? state.queueCount : queueList.length;
 
             if (currentUser && currentUser.role === 'admin' && newQueueLength > previousQueueLength) {
                 playBuzzerSound();
@@ -725,7 +721,7 @@
                     document.getElementById('dynamic-keys-setting').classList.add('hidden');
                 }
                 syncAutoLockUI(state.autoLockLimit, newQueueLength);
-                renderAdminQueue(state.queue);
+                renderAdminQueue(queueList);
             }
 
             if (currentUser && currentUser.role === 'player') {
@@ -751,7 +747,8 @@
                     mcContainer.classList.add('hidden');
                 }
 
-                const hasBuzzed = state.queue.find(p => p.name === currentUser.name);
+                const myBuzz = state.myBuzz || queueList.find(p => p.name === currentUser.name) || null;
+                const hasBuzzed = Boolean(myBuzz);
                 const myParticipant = Array.isArray(state.participants)
                     ? state.participants.find(p => p.name === currentUser.name)
                     : null;
@@ -765,13 +762,13 @@
                 } else if (isIndividuallyLocked) {
                     btn.disabled = true;
                     btn.className = "w-64 h-64 rounded-full bg-gray-500 text-white text-2xl font-black shadow-[0_10px_0_rgb(75,85,99)] cursor-not-allowed transition-all px-4";
-                    btn.innerText = hasBuzzed ? hasBuzzed.time + "s" : "BỊ KHÓA RIÊNG";
+                    btn.innerText = hasBuzzed ? myBuzz.time + "s" : "BỊ KHÓA RIÊNG";
                     answerInput.disabled = true;
                 } else {
                     if (hasBuzzed) {
                         btn.disabled = true;
                         btn.className = "w-64 h-64 rounded-full bg-blue-500 text-white text-4xl font-black shadow-[0_10px_0_rgb(59,130,246)] cursor-not-allowed transition-all";
-                        btn.innerText = hasBuzzed.time + "s";
+                        btn.innerText = myBuzz.time + "s";
                         answerInput.disabled = true;
                     } else {
                         btn.disabled = false;
@@ -783,7 +780,6 @@
                         }
                     }
                 }
-                renderPlayerQueue(state.queue);
             }
         });
 
@@ -941,17 +937,6 @@
             });
 
             textBox.value = textData.join('\n');
-        }
-
-        function renderPlayerQueue(queue) {
-            const ul = document.getElementById('player-queue');
-            ul.innerHTML = '';
-            queue.forEach((q, index) => {
-                const li = document.createElement('li');
-                li.className = "text-gray-700 p-2 bg-gray-50 rounded border mb-1 flex justify-between";
-                li.innerHTML = `<span><strong>#${index + 1}</strong>: ${escapeHtml(q.name)}</span> <span>${q.time}s</span>`;
-                ul.appendChild(li);
-            });
         }
     </script>
 </body>

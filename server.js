@@ -26,14 +26,48 @@ let gameState = {
 let lockTimeout = null;
 const disconnectTimers = new Map(); // key: player name -> timeoutId
 
-// Hàm hỗ trợ để luôn gửi kèm thời gian thực của server
+// Hàm hỗ trợ để gửi state phù hợp từng vai trò (ẩn queue khỏi người chơi)
 function broadcastState(target = io) {
     const publicParticipants = gameState.participants.filter(p => p.role !== 'admin');
-    target.emit('state_update', {
-        ...gameState,
-        participants: publicParticipants,
-        serverTime: Date.now()
-    });
+    const now = Date.now();
+
+    const emitToSocket = (sock) => {
+        if (sock.data.role === 'player') {
+            const myBuzz = sock.data.userName
+                ? gameState.queue.find(q => q.name === sock.data.userName) || null
+                : null;
+
+            sock.emit('state_update', {
+                isLocked: gameState.isLocked,
+                mode: gameState.mode,
+                queue: [],
+                queueCount: gameState.queue.length,
+                myBuzz,
+                unlockedAt: gameState.unlockedAt,
+                endTime: gameState.endTime,
+                allowedOptions: gameState.allowedOptions,
+                autoLockLimit: gameState.autoLockLimit,
+                participants: publicParticipants,
+                serverTime: now
+            });
+            return;
+        }
+
+        sock.emit('state_update', {
+            ...gameState,
+            queueCount: gameState.queue.length,
+            participants: publicParticipants,
+            serverTime: now
+        });
+    };
+
+    if (target === io) {
+        for (const [, sock] of io.sockets.sockets) {
+            emitToSocket(sock);
+        }
+    } else {
+        emitToSocket(target);
+    }
 }
 
 function removeParticipantByName(name) {
@@ -56,6 +90,7 @@ io.on('connection', (socket) => {
         if (cleanName === "admin000") {
             socket.data.role = 'admin';
             socket.emit('login_success', { role: 'admin', name: cleanName });
+            broadcastState(socket);
             console.log(`[+] Quản trò đã tham gia: ${cleanName}`);
             return;
         }
